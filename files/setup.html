@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water Bowl Monitor Setup</title>
+<style>
+*{box-sizing:border-box}body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;background:#f3f6fa;color:#1d2433}
+.wrap{max-width:480px;margin:auto;padding:18px}
+h1{font-size:1.35em;margin:.2em 0 .6em}p{line-height:1.45}
+.card{background:#fff;border-radius:14px;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.bar{height:6px;background:#dde5f0;border-radius:3px;margin:6px 0 14px}.bar i{display:block;height:6px;background:#1769e0;border-radius:3px;transition:width .3s}
+.steplbl{font-size:.85em;color:#5b6577}
+label{display:block;margin-top:14px;font-weight:600}
+input,select{width:100%;padding:12px;font-size:16px;border:1px solid #c7d0dd;border-radius:8px;margin-top:6px;background:#fff}
+button{width:100%;padding:14px;font-size:17px;border:0;border-radius:10px;margin-top:16px;background:#1769e0;color:#fff;font-weight:600}
+button.sec{background:#e7edf6;color:#1d2433}button:disabled{opacity:.5}
+.row{display:flex;gap:10px}.row button{flex:1}
+.big{font-size:3em;text-align:center;margin:.2em 0}
+.live{text-align:center;padding:16px;border-radius:12px;font-size:1.2em;font-weight:600;margin-top:10px}
+.wet{background:#e3f1ff;color:#0b4fa8}.dry{background:#fff3e0;color:#9a5a00}
+.ok{background:#e6f6ea;color:#17692e;padding:12px;border-radius:10px}
+.err{background:#fde8e8;color:#9b1c1c;padding:12px;border-radius:10px;margin-top:10px}
+.topic{font-family:Menlo,monospace;font-size:1.15em;background:#eef4ff;padding:12px;border-radius:8px;word-break:break-all;text-align:center;user-select:all;-webkit-user-select:all}
+.store{flex:1;display:block;text-align:center;padding:12px 6px;margin-top:10px;border-radius:10px;background:#1d2433;color:#fff;text-decoration:none;font-weight:600;font-size:.95em}
+.note{color:#5b6577;font-size:.9em}.hide{display:none}
+ol{padding-left:1.2em;line-height:1.6}details{margin-top:14px}summary{font-weight:600;cursor:pointer}
+.spin{width:44px;height:44px;border:5px solid #dde5f0;border-top-color:#1769e0;border-radius:50%;margin:16px auto;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.lost{position:fixed;left:0;right:0;bottom:0;background:#1d2433;color:#fff;padding:12px;text-align:center;font-size:.9em}
+</style></head><body><div class="wrap">
+<div class="steplbl" id="steplbl"></div><div class="bar"><i id="barfill" style="width:0"></i></div>
+<div class="card">
+
+<!-- 0: welcome / status -->
+<section id="s0">
+  <div class="big">🐶💧</div>
+  <h1>Water Bowl Monitor</h1>
+  <div id="home-new">
+    <p>Let's get you set up. It takes about 5 minutes, one step at a time.</p>
+    <p class="note">Device <b class="serial"></b></p>
+    <button onclick="go(1)">Start setup</button>
+  </div>
+  <div id="home-ok" class="hide">
+    <p class="ok">✅ Working. Connected to <b class="ssidname"></b>.</p>
+    <p>Nothing to do here. Your phone can rejoin your home WiFi. This setup network switches off by itself in a few minutes.</p>
+    <button class="sec" onclick="sendTest('test0')">Send a test alert</button>
+    <p id="test0" class="note"></p>
+    <button class="sec" onclick="go(5)">Copy my alert topic</button>
+    <button class="sec" onclick="go(2)">Change WiFi or settings</button>
+  </div>
+  <div id="home-bad" class="hide">
+    <p class="err">⚠️ The monitor can't reach your WiFi <b class="ssidname"></b>.<br><span class="errtxt"></span></p>
+    <p>Did your router, network name, or password change? Let's fix it.</p>
+    <button onclick="go(2)">Fix WiFi settings</button>
+    <p class="note">If your internet is just down, you can leave it. The monitor keeps trying on its own.</p>
+  </div>
+</section>
+
+<!-- 1: sensor -->
+<section id="s1" class="hide">
+  <h1>Place the sensor</h1>
+  <ol><li>Attach the sensor to the bowl so its tip sits at the level where you want to be warned.</li>
+  <li>Keep the monitor box itself away from water.</li>
+  <li>Test it: dip the sensor tip in water, then lift it out.</li></ol>
+  <div class="live" id="water">Checking…</div>
+  <p class="note">This updates live. Once you've seen it change, continue.</p>
+  <button onclick="go(2)">Sensor works, next</button>
+</section>
+
+<!-- 2: wifi -->
+<section id="s2" class="hide">
+  <h1>Connect to your WiFi</h1>
+  <p class="note">Choose the WiFi network in your home. It must be a <b>2.4 GHz</b> network (most routers have one; it often doesn't end in "5G").</p>
+  <label>WiFi network</label>
+  <select id="ssidsel" onchange="ssidChange()"><option value="">Searching…</option></select>
+  <input id="ssidother" class="hide" placeholder="Type the network name exactly">
+  <button class="sec" onclick="loadNets(1)" style="margin-top:8px;padding:10px;font-size:15px">↻ Search again</button>
+  <label>WiFi password</label>
+  <input id="password" type="password" autocomplete="off" placeholder="Leave blank to keep the saved one">
+  <label style="font-weight:400"><input type="checkbox" style="width:auto" onclick="password.type=this.checked?'text':'password'"> Show password</label>
+  <details><summary>Add a backup WiFi (optional)</summary>
+    <label>Backup network name</label><input id="ssid2">
+    <label>Backup password</label><input id="password2" type="password" autocomplete="off">
+  </details>
+  <div id="wifierr" class="err hide">Please choose your WiFi network, or type its name.</div>
+  <div class="row"><button class="sec" onclick="go(1)">Back</button><button onclick="wifiNext()">Next</button></div>
+</section>
+
+<!-- 3: pet + optional email -->
+<section id="s3" class="hide">
+  <h1>About your pet</h1>
+  <label>Pet's name (used in alerts)</label><input id="pet" placeholder="e.g. Milli" maxlength="24">
+  <details><summary>Also send email alerts (optional)</summary>
+    <p class="note">Push alerts are free and need no account. Email uses your own Gmail: create an App Password at myaccount.google.com/apppasswords (2-Step Verification must be on). It's stored only on this device.</p>
+    <label>Your Gmail address</label><input id="smtp_user" type="email">
+    <label>Gmail app password</label><input id="smtp_pass" type="password" autocomplete="off" placeholder="16 letters">
+    <label>Send alerts to (blank = same address)</label><input id="email_to" type="email">
+    <label>Start emailing after this many hourly alerts</label><input id="escalate" type="number" min="1" max="48" value="3">
+  </details>
+  <div id="saveerr" class="err hide"></div>
+  <div class="row"><button class="sec" onclick="go(2)">Back</button><button id="savebtn" onclick="save()">Save and connect</button></div>
+</section>
+
+<!-- 4: connecting -->
+<section id="s4" class="hide">
+  <div id="c-wait"><h1>Connecting…</h1><div class="spin"></div>
+    <p>Trying to join <b class="ssidname"></b>. This can take up to a minute.</p>
+    <p class="note">Your phone may briefly drop off the setup WiFi. If so, rejoin <b class="apname"></b> and this page will continue.</p></div>
+  <div id="c-ok" class="hide"><h1>Connected! ✅</h1>
+    <p class="ok">The monitor is on <b class="ssidname"></b> and has sent your first alert. One last step to see it on your phone.</p>
+    <p id="c-alertwarn" class="err hide"></p>
+    <button onclick="go(5)">Last step: your alert topic</button></div>
+  <div id="c-fail" class="hide"><h1>Couldn't connect</h1>
+    <p class="err errtxt"></p>
+    <p>Check the network name and password (they're case-sensitive) and that it's a 2.4 GHz network.</p>
+    <button onclick="go(2)">Try again</button></div>
+</section>
+
+<!-- 5: copy topic, then subscribe in ntfy -->
+<section id="s5" class="hide">
+  <h1>Connect your alerts</h1>
+  <p>This is your monitor's private alert topic. Tap the button to copy it:</p>
+  <div class="topic" id="topic"></div>
+  <button id="copybtn" onclick="copyTopic()">Copy topic</button>
+  <textarea id="copyhelper" readonly style="position:absolute;left:-9999px;top:0"></textarea>
+  <p style="margin-top:18px"><b>Then:</b></p>
+  <ol>
+    <li>Tap <b>Done</b> below (on iPhone, if asked, choose <b>Use Other Network</b> or <b>Done</b>).</li>
+    <li>Make sure your phone is back on your <b>home WiFi</b> (Settings &gt; WiFi).</li>
+    <li>Open the <b>ntfy</b> app and tap <b>+</b>.</li>
+    <li>Tap the topic box, choose <b>Paste</b>, then tap <b>Subscribe</b>.</li>
+  </ol>
+  <p class="ok">You'll see the <b>"Monitor online"</b> message appear in ntfy. That's it, you're set!</p>
+  <p class="note">Keep this topic private: anyone with it can see your alerts.</p>
+  <button onclick="go(6)">Done</button>
+</section>
+
+<!-- 6: done -->
+<section id="s6" class="hide">
+  <div class="big">🎉</div><h1>All set!</h1>
+  <p>The monitor checks the bowl every minute. When it runs dry you'll get an alert, then a reminder every hour until it's refilled.</p>
+  <p class="ok"><b>Any problem?</b> Unplug the monitor, wait 5 seconds, and plug it back in. If it can't reach your WiFi, the <b class="apname"></b> network comes back so you can open this guide again.</p>
+  <p>Now switch back to your home WiFi, open ntfy, and paste your topic to subscribe.</p>
+  <p class="note">Need the topic again? Unplug the monitor and plug it back in, rejoin <b class="apname"></b>, and tap <b>Copy my alert topic</b>.</p>
+</section>
+
+</div></div>
+<div id="lost" class="lost hide">Lost contact with the monitor. Make sure your phone is still joined to the <b class="apname">WaterBowl</b> WiFi.</div>
+<script>
+var S={},step=0,last=Date.now(),loadedForm=false,netsLoaded=false,NSTEPS=5;
+function $(i){return document.getElementById(i)}
+function all(c,f){var e=document.getElementsByClassName(c);for(var i=0;i<e.length;i++)f(e[i])}
+function show(id,on){$(id).classList[on?'remove':'add']('hide')}
+function api(p,body){var o=body?{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body).toString()}:{};
+  return fetch(p,o).then(function(r){return r.json()})}
+function go(n){step=n;for(var i=0;i<=6;i++)show('s'+i,i==n);
+  $('steplbl').textContent=(n>=1&&n<=NSTEPS)?'Step '+n+' of '+NSTEPS:'';$('barfill').style.width=(n>=6?100:Math.round(n*100/(NSTEPS+1)))+'%';
+  if(n==2&&!netsLoaded)loadNets(0);if(n>=1&&n<=3)fillForm();window.scrollTo(0,0);render()}
+function fillForm(){if(loadedForm||!S.serial)return;loadedForm=true;
+  $('pet').value=S.pet||'';$('ssid2').value=S.ssid2||'';$('smtp_user').value=S.smtp_user||'';$('email_to').value=S.email_to||'';$('escalate').value=S.escalate||3}
+function loadNets(rescan){var sel=$('ssidsel');sel.innerHTML='<option value="">Searching…</option>';
+  api('/networks'+(rescan?'?rescan=1':'')).then(function(list){netsLoaded=true;sel.innerHTML='';
+    list.forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;if(n==S.ssid)o.selected=true;sel.appendChild(o)});
+    var o=document.createElement('option');o.value='__other';o.textContent='Other / hidden network…';sel.appendChild(o);
+    if(!list.length)sel.value='__other';ssidChange()}).catch(function(){sel.innerHTML='<option value="__other">Type the network name below</option>';ssidChange()})}
+function ssidChange(){show('ssidother',$('ssidsel').value=='__other')}
+function chosenSsid(){var v=$('ssidsel').value;return v=='__other'?$('ssidother').value.trim():v}
+function wifiNext(){if(!chosenSsid()){show('wifierr',1);return}show('wifierr',0);go(3)}
+function alertBox(t){var e=$('saveerr');e.textContent=t;show('saveerr',1)}
+function save(){var b=$('savebtn');b.disabled=true;show('saveerr',0);
+  api('/save',{ssid:chosenSsid(),password:$('password').value,ssid2:$('ssid2').value,password2:$('password2').value,pet:$('pet').value,
+    smtp_user:$('smtp_user').value,smtp_pass:$('smtp_pass').value,email_to:$('email_to').value,escalate:$('escalate').value})
+  .then(function(r){b.disabled=false;if(!r.ok){alertBox(r.error);return}S.setup='testing';S.ssid=chosenSsid();go(4)})
+  .catch(function(){b.disabled=false;alertBox('Could not reach the monitor. Make sure your phone is on the setup WiFi.')})}
+function copyTopic(){var t=S.topic||$('topic').textContent,b=$('copybtn');
+  function done(ok){b.textContent=ok?'Copied ✓':'Press and hold the topic above to copy it';setTimeout(function(){b.textContent='Copy topic'},2500)}
+  function fallback(){var h=$('copyhelper');h.value=t;h.focus();h.select();h.setSelectionRange(0,t.length);var ok=false;
+    try{ok=document.execCommand('copy')}catch(e){}h.blur();
+    if(!ok){var r=document.createRange();r.selectNodeContents($('topic'));var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r)}
+    done(ok)}
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(function(){done(true)},fallback)}else fallback()}
+function sendTest(out){var o=$(out);o.textContent='Sending…';
+  api('/test',{x:1}).then(function(r){o.textContent=r.ok?'Sent! Check ntfy on your phone.':'The monitor is not online yet, so it could not send.'})
+  .catch(function(){o.textContent='Could not reach the monitor.'})}
+function render(){if(!S.serial)return;
+  all('serial',function(e){e.textContent=S.serial});all('ssidname',function(e){e.textContent=S.ssid});
+  all('apname',function(e){e.textContent='WaterBowl-'+S.serial});
+  all('errtxt',function(e){e.textContent=S.error||''});$('topic').textContent=S.topic;
+  var w=$('water');w.textContent=S.water?'💧 Water detected':'⚪ No water';w.className='live '+(S.water?'wet':'dry');
+  show('home-ok',step==0&&S.configured&&S.wifi=='connected');
+  show('home-bad',step==0&&S.configured&&S.wifi!='connected');
+  show('home-new',step==0&&!S.configured);
+  show('c-wait',S.setup=='testing');show('c-ok',S.setup=='ok');show('c-fail',S.setup=='fail');
+  var aw=S.setup=='ok'&&!S.alert_ok;show('c-alertwarn',aw);if(aw)$('c-alertwarn').textContent=S.error}
+function poll(){api('/status').then(function(s){S=s;last=Date.now();show('lost',0);render()})
+  .catch(function(){if(Date.now()-last>12000)show('lost',1)})}
+poll();setInterval(poll,1500);go(0);
+</script></body></html>
